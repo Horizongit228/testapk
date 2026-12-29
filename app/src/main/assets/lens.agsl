@@ -1,0 +1,38 @@
+uniform shader photo;
+uniform float2 center;
+uniform float size;
+uniform float4 optics;
+uniform float3 finish;
+uniform float2 light;
+
+half4 main(float2 p) {
+    float2 q=(p-center)/size;
+    float2 b=abs(q)-0.50;
+    float2 outside=max(b,float2(0.0));
+    float d=length(outside)+min(max(b.x,b.y),0.0)-0.50;
+    float2 n=sign(q)*(outside/max(length(outside),0.001));
+    float bevel=0.16+0.31*optics.y;
+    float t=smoothstep(-bevel,0.0,d);
+    float slope=sqrt(max(0.0,t*(2.0-t)));
+    float2 bend=(q*0.09*optics.z+n*slope*slope*(0.10+0.36*optics.z))*optics.x*size;
+    float2 uv=p-bend;
+    float2 fringe=bend*finish.x*0.32;
+    half3 c=photo.eval(uv).rgb;
+    if (finish.y>0.01) {
+        float2 a=float2(1.0,0.42)*size*0.055*finish.y;
+        float2 h=float2(-a.y,a.x);
+        c=(c*2.0+photo.eval(uv+a).rgb+photo.eval(uv-a).rgb+
+            photo.eval(uv+h).rgb+photo.eval(uv-h).rgb)/6.0;
+    }
+    c.r=mix(c.r,photo.eval(uv+fringe).r,0.68);
+    c.b=mix(c.b,photo.eval(uv-fringe).b,0.68);
+    float fresnel=pow(1.0-sqrt(max(0.0,1.0-slope*slope)),3.0);
+    float l=dot(n,normalize(light));
+    float spec=pow(max(0.0,l),8.0)+0.62*pow(max(0.0,-l),12.0);
+    float rim=1.0-smoothstep(0.0,0.038,abs(d+0.021));
+    float shine=(rim*(0.26+spec*0.75)+fresnel*0.23+spec*t*0.30)*finish.z;
+    float3 col=mix(float3(c),float3(0.84,0.93,1.0),optics.w*0.45);
+    col=col*(1.0-0.16*t*(1.0-t)*4.0)+shine;
+    float alpha=1.0-smoothstep(-1.0/size,0.0,d);
+    return half4(clamp(col,0.0,1.0)*alpha,alpha);
+}
